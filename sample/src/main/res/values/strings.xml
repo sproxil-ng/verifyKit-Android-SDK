@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VerifyKit Sample</string>
+    <string name="missing_api_key">No API key was built into this app. Add the line verifykit.apiKey=your-key to local.properties in the project folder, then rebuild.</string>
+    <string name="code_hint">Product code</string>
+    <string name="verify_typed">Verify typed code</string>
+    <string name="scan_and_verify">Scan and verify</string>
+    <string name="result_placeholder">Scan a code, or type one and press Verify.</string>
+</resources>

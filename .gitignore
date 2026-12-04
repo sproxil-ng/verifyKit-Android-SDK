@@ -1,0 +1,17 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+
+# Never commit signing keys or publishing credentials
+*.gpg
+*.asc
+*.jks
+*.keystore
+
+# Internal release notes, not for the public repository
+PUBLISHING.md

@@ -49,10 +49,10 @@ Add them to your app module's build file.
 
 ```kotlin
 dependencies {
-    implementation("com.sproxil:verifykit:0.2.0")
+    implementation("com.sproxil:verifykit:0.1.0")
 
     // Only if you want the built-in scanner screen:
-    implementation("com.sproxil:verifykit-scanner:0.2.0")
+    implementation("com.sproxil:verifykit-scanner:0.1.0")
 }
 ```
 
@@ -60,10 +60,10 @@ dependencies {
 
 ```groovy
 dependencies {
-    implementation 'com.sproxil:verifykit:0.2.0'
+    implementation 'com.sproxil:verifykit:0.1.0'
 
     // Only if you want the built-in scanner screen:
-    implementation 'com.sproxil:verifykit-scanner:0.2.0'
+    implementation 'com.sproxil:verifykit-scanner:0.1.0'
 }
 ```
 
@@ -276,14 +276,24 @@ at all.
 
 | Exception | When it happens | What to do |
 |---|---|---|
-| `VerifyKitException.Network` | No internet, timeout, or the service could not be reached | Ask the user to check their connection and retry |
-| `VerifyKitException.Unauthorized` | The API key is missing, wrong or revoked | Check the key you passed to `VerifyKit.create`. Retrying will not help |
-| `VerifyKitException.RateLimited` | Too many requests in a short time | Wait before retrying. `retryAfterSeconds` says how long, when known |
-| `VerifyKitException.Server` | The service reported a problem | Retry later. `httpCode` and `serverMessage` carry the details |
-| `VerifyKitException.InvalidResponse` | The reply could not be understood | Retry later; if it persists, update to the latest SDK version |
+| `VerifyKitException.Network` | No internet, the request timed out, or the service could not be reached | Tell the user the check could not be completed and to check their connection |
+| `VerifyKitException.Unauthorized` | The API key is missing, wrong or revoked | Check the key you passed to `VerifyKit.create` |
+| `VerifyKitException.RateLimited` | Too many requests in a short time | Ask the user to wait. `retryAfterSeconds` says how long, when known |
+| `VerifyKitException.Server` | The service reported a problem | Tell the user the service is unavailable. `httpCode` and `serverMessage` carry the details |
+| `VerifyKitException.InvalidResponse` | The reply could not be understood | Tell the user the check could not be completed; if it persists, update to the latest SDK version |
 
 Every exception has a readable `message`. `Unauthorized`, `RateLimited` and `Server`
 also expose `serverMessage`, the text returned by the service, which may be `null`.
+
+### Do not retry automatically
+
+The SDK sends each verification exactly once and never retries on its own. Your app
+must not retry automatically either: no retry loops, no "try again" in the
+background, no re-sending when the connection comes back.
+
+When a call fails, show the error and stop. A request that failed after it was sent
+may already have reached the service, so sending the same code again can count as a
+second check of it. Leave the decision to check again to the user.
 
 **Kotlin**
 
@@ -418,7 +428,7 @@ and pass the text to `verifyKit.verify(code)`.
 
 ```kotlin
 val verifyKit = VerifyKit.Builder("YOUR_API_KEY")
-    .timeoutSeconds(15)
+    .timeoutSeconds(30)
     .build()
 ```
 
@@ -426,13 +436,13 @@ val verifyKit = VerifyKit.Builder("YOUR_API_KEY")
 
 ```java
 VerifyKit verifyKit = new VerifyKit.Builder("YOUR_API_KEY")
-        .timeoutSeconds(15)
+        .timeoutSeconds(30)
         .build();
 ```
 
 | Option | Default | Purpose |
 |---|---|---|
-| `timeoutSeconds(long)` | 30 | How long to wait for a verification before failing with `Network` |
+| `timeoutSeconds(long)` | 20 | How long to wait for a verification before failing with `Network`. The service answers within 15 seconds, so keep this above 15 |
 | `callbackExecutor(Executor)` | Main thread | Where `VerifyCallback` methods are called |
 | `baseUrl(String)` | Sproxil production service | Use a different service address. Only set this if Sproxil gave you one, for example for testing |
 

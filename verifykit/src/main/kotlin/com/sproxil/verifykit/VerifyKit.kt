@@ -17,6 +17,10 @@ import kotlin.coroutines.resumeWithException
 /**
  * Entry point of the SDK. Create one instance and reuse it for every verification.
  *
+ * Each call sends the code to the verification service exactly once. The SDK never
+ * retries on its own, and apps should not retry automatically either: if a request
+ * fails after it was sent, the service may already have counted the check.
+ *
  * Kotlin:
  * ```
  * val verifyKit = VerifyKit.create("YOUR_API_KEY")
@@ -146,13 +150,20 @@ public class VerifyKit private constructor(
     /** Configures and creates a [VerifyKit]. */
     public class Builder(private val apiKey: String) {
         private var baseUrl: String = ApiContract.DEFAULT_BASE_URL
-        private var timeoutSeconds: Long = 30
+        private var timeoutSeconds: Long = 20
         private var callbackExecutor: Executor? = null
 
         /** Points the SDK at another environment, e.g. staging. */
         public fun baseUrl(baseUrl: String): Builder = apply { this.baseUrl = baseUrl }
 
-        /** How long to wait for the whole request before giving up. Default 30 seconds. */
+        /**
+         * How long to wait for a verification before giving up. The limit covers
+         * connecting, sending and waiting for the reply. Default 20 seconds.
+         *
+         * The verification service gives up after 15 seconds on its side. Keep this
+         * value above that, so the app never stops waiting before the service has
+         * answered.
+         */
         public fun timeoutSeconds(timeoutSeconds: Long): Builder =
             apply { this.timeoutSeconds = timeoutSeconds }
 
@@ -165,8 +176,20 @@ public class VerifyKit private constructor(
             require(timeoutSeconds > 0) { "timeoutSeconds must be greater than zero" }
             val url = requireNotNull(baseUrl.toHttpUrlOrNull()) { "baseUrl is not a valid http(s) URL: $baseUrl" }
 
+            // One limit for every phase of the request. Without the per-phase values
+            // OkHttp applies its own 10-second defaults and cuts a slower reply short.
+            //
+            // A verification is sent exactly once: no automatic re-send on a connection
+            // failure and no following of redirects. A repeated request could be counted
+            // by the service as a second check of the same code.
             val client = OkHttpClient.Builder()
                 .callTimeout(timeoutSeconds, TimeUnit.SECONDS)
+                .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
+                .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
+                .writeTimeout(timeoutSeconds, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .build()
 
             return VerifyKit(

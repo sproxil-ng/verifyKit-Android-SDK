@@ -12,6 +12,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class VerifyKitTest {
     private lateinit var server: MockWebServer
@@ -186,6 +187,63 @@ class VerifyKitTest {
         server.enqueue(MockResponse().setBody("""{"successful":true,"status":"USED"}"""))
 
         assertEquals(VerificationStatus.USED, verifyKit.verifyBlocking("ABC123").status)
+    }
+
+    @Test
+    fun `a reply slower than ten seconds still arrives when the timeout allows it`() {
+        val patient = VerifyKit.Builder("test-key")
+            .baseUrl(server.url("/").toString())
+            .timeoutSeconds(14)
+            .build()
+        server.enqueue(
+            MockResponse()
+                .setHeadersDelay(11, TimeUnit.SECONDS)
+                .setBody("""{"successful":true,"status":"GENUINE"}"""),
+        )
+
+        assertEquals(VerificationStatus.GENUINE, patient.verifyBlocking("ABC123").status)
+    }
+
+    @Test
+    fun `the timeout setting cuts off a reply that is too slow`() {
+        val impatient = VerifyKit.Builder("test-key")
+            .baseUrl(server.url("/").toString())
+            .timeoutSeconds(1)
+            .build()
+        server.enqueue(
+            MockResponse()
+                .setHeadersDelay(3, TimeUnit.SECONDS)
+                .setBody("""{"successful":true,"status":"GENUINE"}"""),
+        )
+
+        val started = System.nanoTime()
+        assertThrows(VerifyKitException.Network::class.java) { impatient.verifyBlocking("ABC123") }
+        val elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+
+        assertTrue("gave up after $elapsedMillis ms", elapsedMillis < 2_500)
+    }
+
+    @Test
+    fun `a request that fails after being sent is not sent again`() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        server.enqueue(MockResponse().setBody("""{"successful":true,"status":"GENUINE"}"""))
+
+        assertThrows(VerifyKitException.Network::class.java) { verifyKit.verifyBlocking("ABC123") }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `a redirect is not followed`() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(307)
+                .setHeader("Location", server.url("/elsewhere").toString()),
+        )
+        server.enqueue(MockResponse().setBody("""{"successful":true,"status":"GENUINE"}"""))
+
+        val error = assertThrows(VerifyKitException.Server::class.java) { verifyKit.verifyBlocking("ABC123") }
+        assertEquals(307, error.httpCode)
+        assertEquals(1, server.requestCount)
     }
 
     @Test

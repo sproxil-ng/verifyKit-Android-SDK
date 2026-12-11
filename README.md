@@ -18,7 +18,7 @@ It works from both **Kotlin** and **Java**.
 - [Built-in scanner (optional)](#built-in-scanner-optional)
 - [Configuration](#configuration)
 - [Threading](#threading)
-- [Keeping your API key safe](#keeping-your-api-key-safe)
+- [Your API keys](#your-api-keys)
 - [Sample app](#sample-app)
 - [Troubleshooting](#troubleshooting)
 - [API at a glance](#api-at-a-glance)
@@ -29,7 +29,7 @@ It works from both **Kotlin** and **Java**.
 |---|---|
 | Android version | 5.0 (API 21) or later |
 | Language | Kotlin or Java 8+ |
-| API key | Issued to you by Sproxil |
+| API keys | A development key and a production key, issued to you by Sproxil |
 | Permissions | `INTERNET`, added to your app automatically by the SDK |
 | Built-in scanner only | A device with Google Play services |
 
@@ -49,10 +49,10 @@ Add them to your app module's build file.
 
 ```kotlin
 dependencies {
-    implementation("com.sproxil:verifykit:0.1.0")
+    implementation("com.sproxil:verifykit:0.2.0")
 
     // Only if you want the built-in scanner screen:
-    implementation("com.sproxil:verifykit-scanner:0.1.0")
+    implementation("com.sproxil:verifykit-scanner:0.2.0")
 }
 ```
 
@@ -60,10 +60,10 @@ dependencies {
 
 ```groovy
 dependencies {
-    implementation 'com.sproxil:verifykit:0.1.0'
+    implementation 'com.sproxil:verifykit:0.2.0'
 
     // Only if you want the built-in scanner screen:
-    implementation 'com.sproxil:verifykit-scanner:0.1.0'
+    implementation 'com.sproxil:verifykit-scanner:0.2.0'
 }
 ```
 
@@ -74,7 +74,7 @@ Use the same version number for both libraries.
 **Kotlin**
 
 ```kotlin
-val verifyKit = VerifyKit.create("YOUR_API_KEY")
+val verifyKit = VerifyKit.create(context, "YOUR_API_KEY")
 
 lifecycleScope.launch {
     try {
@@ -93,7 +93,7 @@ lifecycleScope.launch {
 **Java**
 
 ```java
-VerifyKit verifyKit = VerifyKit.create("YOUR_API_KEY");
+VerifyKit verifyKit = VerifyKit.create(context, "YOUR_API_KEY");
 
 verifyKit.verify("ABC123456789", new VerifyCallback() {
     @Override
@@ -117,15 +117,29 @@ verifyKit.verify("ABC123456789", new VerifyCallback() {
 `VerifyKit` is the entry point. Create **one** instance and reuse it for every
 verification; it is safe to share across screens and threads.
 
+Create it with a `Context` and your API key.
+
+**Kotlin**
+
 ```kotlin
-val verifyKit = VerifyKit.create("YOUR_API_KEY")
+val verifyKit = VerifyKit.create(context, "YOUR_API_KEY")
 ```
 
-A common place to keep it is your `Application` class:
+**Java**
+
+```java
+VerifyKit verifyKit = VerifyKit.create(context, "YOUR_API_KEY");
+```
+
+Any `Context` will do; the SDK keeps only the application context. Use your
+development key in debug builds and your production key in release builds, as shown
+in [Your API keys](#your-api-keys).
+
+A common place to keep the client is your `Application` class:
 
 ```kotlin
 class MyApp : Application() {
-    val verifyKit: VerifyKit by lazy { VerifyKit.create(BuildConfig.VERIFYKIT_API_KEY) }
+    val verifyKit: VerifyKit by lazy { VerifyKit.create(this, BuildConfig.VERIFYKIT_API_KEY) }
 }
 ```
 
@@ -277,7 +291,8 @@ at all.
 | Exception | When it happens | What to do |
 |---|---|---|
 | `VerifyKitException.Network` | No internet, the request timed out, or the service could not be reached | Tell the user the check could not be completed and to check their connection |
-| `VerifyKitException.Unauthorized` | The API key is missing, wrong or revoked | Check the key you passed to `VerifyKit.create` |
+| `VerifyKitException.Unauthorized` | The API key is missing, wrong or revoked, or this app is not allowed to use the service | Check the key you passed to `VerifyKit.create`. See [Troubleshooting](#troubleshooting) |
+| `VerifyKitException.DeviceNotSupported` | The client was created without an API key, using `VerifyKit.create(context)`, and this device cannot be used that way | Create the client with your API key: `VerifyKit.create(context, apiKey)` |
 | `VerifyKitException.RateLimited` | Too many requests in a short time | Ask the user to wait. `retryAfterSeconds` says how long, when known |
 | `VerifyKitException.Server` | The service reported a problem | Tell the user the service is unavailable. `httpCode` and `serverMessage` carry the details |
 | `VerifyKitException.InvalidResponse` | The reply could not be understood | Tell the user the check could not be completed; if it persists, update to the latest SDK version |
@@ -305,6 +320,7 @@ try {
     when (e) {
         is VerifyKitException.Network -> showMessage("Check your internet connection and try again.")
         is VerifyKitException.Unauthorized -> showMessage("This app is not authorised to verify products.")
+        is VerifyKitException.DeviceNotSupported -> showMessage("This device cannot verify products.")
         is VerifyKitException.RateLimited -> showMessage("Too many attempts. Please wait a moment.")
         is VerifyKitException.Server -> showMessage("The service is unavailable. Please try again later.")
         is VerifyKitException.InvalidResponse -> showMessage("Something went wrong. Please try again.")
@@ -321,6 +337,8 @@ public void onError(VerifyKitException error) {
         showMessage("Check your internet connection and try again.");
     } else if (error instanceof VerifyKitException.Unauthorized) {
         showMessage("This app is not authorised to verify products.");
+    } else if (error instanceof VerifyKitException.DeviceNotSupported) {
+        showMessage("This device cannot verify products.");
     } else if (error instanceof VerifyKitException.RateLimited) {
         Long wait = ((VerifyKitException.RateLimited) error).getRetryAfterSeconds();
         showMessage("Too many attempts. Please wait a moment.");
@@ -422,12 +440,13 @@ and pass the text to `verifyKit.verify(code)`.
 
 ## Configuration
 
-`VerifyKit.create(apiKey)` uses sensible defaults. Use the builder to change them.
+`VerifyKit.create(...)` uses sensible defaults. Use the builder to change them.
 
 **Kotlin**
 
 ```kotlin
-val verifyKit = VerifyKit.Builder("YOUR_API_KEY")
+val verifyKit = VerifyKit.Builder(context)
+    .apiKey("YOUR_API_KEY")
     .timeoutSeconds(30)
     .build()
 ```
@@ -435,13 +454,15 @@ val verifyKit = VerifyKit.Builder("YOUR_API_KEY")
 **Java**
 
 ```java
-VerifyKit verifyKit = new VerifyKit.Builder("YOUR_API_KEY")
+VerifyKit verifyKit = new VerifyKit.Builder(context)
+        .apiKey("YOUR_API_KEY")
         .timeoutSeconds(30)
         .build();
 ```
 
 | Option | Default | Purpose |
 |---|---|---|
+| `apiKey(String)` | None | Your API key |
 | `timeoutSeconds(long)` | 20 | How long to wait for a verification before failing with `Network`. The service answers within 15 seconds, so keep this above 15 |
 | `callbackExecutor(Executor)` | Main thread | Where `VerifyCallback` methods are called |
 | `baseUrl(String)` | Sproxil production service | Use a different service address. Only set this if Sproxil gave you one, for example for testing |
@@ -455,21 +476,32 @@ VerifyKit verifyKit = new VerifyKit.Builder("YOUR_API_KEY")
   it only from a background thread.
 - Scanner callbacks run on the main thread.
 
-## Keeping your API key safe
+## Your API keys
 
-Your API key identifies your app to the verification service.
+Sproxil issues you two keys.
 
-- Do not commit it to source control. Keep it in a file that git ignores, such as
-  `local.properties`, and read it at build time.
+| Key | Use it in |
+|---|---|
+| Development key (`vk_dev_…`) | Debug and test builds |
+| Production key (`vk_prod_…`) | The signed release build you publish |
+
+Do not ship the development key in a release build. It is meant for a small number
+of test phones and has a lower request limit.
+
+- Do not commit them to source control. Keep them in a file that git ignores, such
+  as `local.properties`, and read them at build time.
+- Keys are shown to you once. Store them somewhere safe; if you lose one, ask
+  Sproxil for a replacement.
 - Any key shipped inside an app can be extracted by someone who has the app, so
-  treat it as an identifier rather than a secret. If you believe your key is being
+  treat it as an identifier rather than a secret. If you believe a key is being
   misused, ask Sproxil to replace it.
 
-One way to supply the key without committing it:
+One way to give each build type its own key without committing either:
 
 ```properties
 # local.properties (not committed)
-verifykit.apiKey=your-key
+verifykit.devApiKey=your-development-key
+verifykit.prodApiKey=your-production-key
 ```
 
 ```kotlin
@@ -481,13 +513,16 @@ val localProperties = Properties().apply {
     if (file.exists()) file.inputStream().use(::load)
 }
 
+fun apiKeyField(property: String) = "\"${localProperties.getProperty(property, "").trim()}\""
+
 android {
-    defaultConfig {
-        buildConfigField(
-            "String",
-            "VERIFYKIT_API_KEY",
-            "\"${localProperties.getProperty("verifykit.apiKey", "")}\"",
-        )
+    buildTypes {
+        debug {
+            buildConfigField("String", "VERIFYKIT_API_KEY", apiKeyField("verifykit.devApiKey"))
+        }
+        release {
+            buildConfigField("String", "VERIFYKIT_API_KEY", apiKeyField("verifykit.prodApiKey"))
+        }
     }
     buildFeatures {
         buildConfig = true
@@ -496,7 +531,7 @@ android {
 ```
 
 ```kotlin
-val verifyKit = VerifyKit.create(BuildConfig.VERIFYKIT_API_KEY)
+val verifyKit = VerifyKit.create(context, BuildConfig.VERIFYKIT_API_KEY)
 ```
 
 ## Sample app
@@ -508,10 +543,11 @@ verify** button.
 To run it:
 
 1. Open the project in Android Studio.
-2. Add your API key to `local.properties` in the project folder:
+2. Add your development key to `local.properties` in the project folder:
 
    ```properties
-   verifykit.apiKey=your-key
+   verifykit.apiKey=your-development-key
+   verifykit.deviceKeys=true
    ```
 
 3. Choose **sample** in the run configuration list and press **Run**.
@@ -525,6 +561,8 @@ The whole integration is in
 |---|---|
 | Gradle reports it could not find `com.sproxil:verifykit` | Make sure `mavenCentral()` is listed in the `repositories` block of your `settings.gradle` file, and that the version number is correct |
 | Every call fails with `Unauthorized` | The API key is wrong, has extra characters, or was not included in the build. Log whether the key is empty (not the key itself) to check |
+| `Unauthorized` saying the app is not registered or the build is not approved | The key is mistyped, or the key does not match the build: use the development key in debug builds and the production key in release builds. If both are right, contact Sproxil |
+| `DeviceNotSupported` | The client was created with `VerifyKit.create(context)`. Pass your API key: `VerifyKit.create(context, apiKey)` |
 | Every call fails with `Network` | The device has no internet access, or a firewall or VPN is blocking the request |
 | The app crashes with `NetworkOnMainThreadException` | `verifyBlocking` was called on the main thread. Use `verify` instead |
 | `IllegalArgumentException: code must not be blank` | An empty code was passed. Check the input before calling `verify` |
@@ -537,12 +575,12 @@ The whole integration is in
 
 | Type | Purpose |
 |---|---|
-| `VerifyKit` | The client. `create(apiKey)`, `Builder`, `verify`, `verifyBlocking` |
+| `VerifyKit` | The client. `create(context, apiKey)`, `Builder`, `verify`, `verifyBlocking` |
 | `VerificationResult` | The verdict: `code`, `status`, `message`, `isGenuine` |
 | `VerificationStatus` | `GENUINE`, `FAKE`, `USED`, `INVALID_CODE`, `UNKNOWN` |
 | `VerifyCallback` | `onSuccess(result)` and `onError(error)` for the callback style |
 | `Cancellable` | Returned by the callback style; `cancel()` and `isCancelled` |
-| `VerifyKitException` | `Network`, `Unauthorized`, `RateLimited`, `Server`, `InvalidResponse` |
+| `VerifyKitException` | `Network`, `Unauthorized`, `DeviceNotSupported`, `RateLimited`, `Server`, `InvalidResponse` |
 
 **`com.sproxil.verifykit.scanner`** (optional library)
 

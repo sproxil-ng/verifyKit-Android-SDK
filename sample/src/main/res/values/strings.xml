@@ -6,4 +6,7 @@
     <string name="verify_typed">Verify typed code</string>
     <string name="scan_and_verify">Scan and verify</string>
     <string name="result_placeholder">Scan a code, or type one and press Verify.</string>
+    <string name="mode_device_key_with_api_key">Identifies itself with: device key (API key enrols this build)</string>
+    <string name="mode_device_key">Identifies itself with: device key</string>
+    <string name="mode_api_key">Identifies itself with: API key</string>
 </resources>

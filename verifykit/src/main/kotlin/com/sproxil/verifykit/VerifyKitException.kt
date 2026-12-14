@@ -17,9 +17,21 @@ public sealed class VerifyKitException(
     public class Network(cause: IOException) :
         VerifyKitException("Could not reach the verification service: ${cause.message}", cause)
 
-    /** The API key is missing, wrong, revoked or not allowed to verify (HTTP 401/403). */
+    /**
+     * The service refused the caller (HTTP 401/403): the API key is missing, wrong or
+     * revoked, or, when device keys are used, the app is not registered with the
+     * service or this device has been blocked.
+     */
     public class Unauthorized(public val httpCode: Int, public val serverMessage: String?) :
-        VerifyKitException(serverMessage ?: "The API key was rejected (HTTP $httpCode).")
+        VerifyKitException(serverMessage ?: "The verification service refused this app (HTTP $httpCode).")
+
+    /**
+     * Device keys are in use and this device cannot prove itself to the service: it
+     * runs Android older than 7.0, has no certified secure hardware, or has been
+     * modified. Only thrown when the app was given no API key to use instead.
+     */
+    public class DeviceNotSupported :
+        VerifyKitException("This device cannot prove its identity to the verification service.")
 
     /** Too many requests for this API key (HTTP 429). */
     public class RateLimited(

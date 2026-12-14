@@ -22,10 +22,19 @@ import kotlinx.coroutines.launch
  *  - it lets the optional scanner module scan and verify in one call.
  */
 class MainActivity : ComponentActivity() {
-    // All the setup an app needs: one VerifyKit, created once with its API key. The
-    // key comes from local.properties at build time; the server address is built
-    // into the SDK.
-    private val verifyKit: VerifyKit by lazy { VerifyKit.create(BuildConfig.API_KEY) }
+    // All the setup an app needs: one VerifyKit, created once. The settings come from
+    // local.properties at build time; the server address is built into the SDK.
+    private val verifyKit: VerifyKit by lazy {
+        if (BuildConfig.DEVICE_KEYS) {
+            // The phone's secure hardware identifies the app. The API key, when there
+            // is one, enrols this build and stands in on phones that cannot do that.
+            VerifyKit.Builder(this)
+                .apply { if (BuildConfig.API_KEY.isNotBlank()) apiKey(BuildConfig.API_KEY) }
+                .build()
+        } else {
+            VerifyKit.create(BuildConfig.API_KEY)
+        }
+    }
 
     private lateinit var codeInput: EditText
     private lateinit var verifyButton: Button
@@ -43,7 +52,16 @@ class MainActivity : ComponentActivity() {
         progress = findViewById(R.id.progress)
         resultText = findViewById(R.id.resultText)
 
-        if (BuildConfig.API_KEY.isBlank()) {
+        // Shows which way this build was set up, so a tester can tell builds apart.
+        findViewById<TextView>(R.id.modeText).setText(
+            when {
+                !BuildConfig.DEVICE_KEYS -> R.string.mode_api_key
+                BuildConfig.API_KEY.isBlank() -> R.string.mode_device_key
+                else -> R.string.mode_device_key_with_api_key
+            }
+        )
+
+        if (!BuildConfig.DEVICE_KEYS && BuildConfig.API_KEY.isBlank()) {
             resultText.setText(R.string.missing_api_key)
             verifyButton.isEnabled = false
             scanButton.isEnabled = false
@@ -94,7 +112,8 @@ class MainActivity : ComponentActivity() {
 
     private fun describe(error: VerifyKitException): String = when (error) {
         is VerifyKitException.Network -> "No verdict: could not reach the server.\n\n${error.message}"
-        is VerifyKitException.Unauthorized -> "No verdict: the API key was rejected."
+        is VerifyKitException.Unauthorized -> "No verdict: the server refused this app.\n\n${error.message}"
+        is VerifyKitException.DeviceNotSupported -> "No verdict: this phone cannot identify itself to the server."
         is VerifyKitException.RateLimited -> "No verdict: too many requests, try again shortly."
         is VerifyKitException.Server -> "No verdict: the server reported a problem.\n\n${error.message}"
         is VerifyKitException.InvalidResponse -> "No verdict: the server's reply was not understood."

@@ -15,3 +15,9 @@ captures/
 
 # Internal release notes, not for the public repository
 PUBLISHING.md
+
+# Backend material (database script), not part of the public SDK repository
+backend/
+
+# Built apps. A sample APK has the API key from local.properties compiled into it.
+*.apk

@@ -89,7 +89,7 @@ import okio.ByteString.Companion.toByteString
  * the certificate waits for manual approval and the reply is `APP_NOT_REGISTERED`.
  */
 internal object ApiContract {
-    const val DEFAULT_BASE_URL = "https://7b18ijg6ll.execute-api.us-east-1.amazonaws.com/prod/"
+    const val DEFAULT_BASE_URL = "https://verify-sdk.sproxil.net/prod/"
 
     const val STATUS_DEVICE_UNKNOWN = "DEVICE_UNKNOWN"
     const val STATUS_TIMESTAMP_OUT_OF_RANGE = "TIMESTAMP_OUT_OF_RANGE"
